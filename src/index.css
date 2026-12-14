@@ -10,13 +10,10 @@
 
 html {
   scroll-behavior: smooth;
-  overflow-x: clip;
 }
 
 body {
   margin: 0;
-  max-width: 100%;
-  overflow-x: clip;
   background: #0b0b0c;
   color: #f5efe6;
   font-family: var(--font-sans);

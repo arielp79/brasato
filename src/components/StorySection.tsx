@@ -2,7 +2,7 @@ import { BRASATO_INFO } from "../data/menu";
 
 export function StorySection() {
   return (
-    <section id="historia" className="scroll-mt-24 bg-ink px-4 py-16 text-cream sm:px-5 md:py-24">
+    <section id="historia" className="scroll-mt-20 bg-ink px-5 py-24 text-cream">
       <div className="mx-auto w-[min(1120px,100%)]">
         <div className="grid items-end gap-6 md:grid-cols-[0.9fr_1.1fr]">
           <div>

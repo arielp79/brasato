@@ -82,10 +82,10 @@ export function HalfModal({ open, seedId, onClose, onAdded }: HalfModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-2 md:p-4" onClick={onClose}>
       <div
         data-dialog
-        className="flex h-dvh w-full max-w-5xl flex-col bg-[#121214] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-cream sm:h-[min(820px,calc(100dvh-2rem))] sm:rounded-3xl sm:border sm:border-cream/10 sm:p-6"
+        className="flex h-[min(820px,calc(100dvh-1rem))] w-full max-w-5xl flex-col rounded-3xl border border-cream/10 bg-[#121214] p-4 text-cream md:p-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -96,11 +96,11 @@ export function HalfModal({ open, seedId, onClose, onAdded }: HalfModalProps) {
         <header className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[0.72rem] tracking-[0.2em] text-accent uppercase">Carta</p>
-            <h2 id={titleId} className="font-serif text-3xl leading-none font-medium sm:text-4xl md:text-5xl">
+            <h2 id={titleId} className="font-serif text-4xl leading-none font-medium md:text-5xl">
               Mitad y mitad
             </h2>
           </div>
-          <button type="button" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-3xl leading-none" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="h-10 w-10 rounded-full text-3xl leading-none" onClick={onClose} aria-label="Cerrar">
             ×
           </button>
         </header>
@@ -130,10 +130,10 @@ export function HalfModal({ open, seedId, onClose, onAdded }: HalfModalProps) {
           />
         </div>
 
-        <div className="mt-4 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[1.35fr_0.8fr]">
+        <div className="mt-4 grid min-h-0 flex-1 gap-4 md:grid-cols-[1.35fr_0.8fr]">
           <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3">
             <input
-              className="min-h-12 w-full rounded-xl border border-cream/15 bg-ink px-4 text-base text-cream outline-none"
+              className="w-full rounded-xl border border-cream/15 bg-ink px-4 py-3 text-cream outline-none"
               type="search"
               value={query}
               placeholder="Buscar variedad"
@@ -148,27 +148,27 @@ export function HalfModal({ open, seedId, onClose, onAdded }: HalfModalProps) {
                   <button
                     key={pizza.id}
                     type="button"
-                    className={`w-full border-t border-cream/10 px-1 py-3.5 text-left ${mark ? "bg-accent/10" : ""}`}
+                    className={`grid w-full grid-cols-[2.2rem_1fr_auto] gap-3 border-t border-cream/10 px-1 py-3 text-left ${mark ? "bg-accent/10" : ""}`}
                     onClick={() => assign(pizza)}
                   >
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="font-serif text-lg text-accent">{formatPizzaId(pizza.id)}</span>
-                      <span className="inline-flex items-center gap-2 font-serif text-lg">
-                        {mark ? (
-                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-xs text-cream">{mark}</span>
-                        ) : null}
-                        {formatARS(pizza.price)}
-                      </span>
+                    <span className="font-serif text-lg text-accent">{formatPizzaId(pizza.id)}</span>
+                    <span className="flex flex-col gap-1">
+                      <strong className="font-medium">{pizza.name}</strong>
+                      <small className="text-cream/55">{pizza.ingredients}</small>
                     </span>
-                    <strong className="mt-1 block font-medium">{pizza.name}</strong>
-                    <small className="mt-0.5 block text-cream/55">{pizza.ingredients}</small>
+                    <em className="flex items-center gap-2 font-serif text-lg not-italic">
+                      {mark ? (
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-xs text-cream">{mark}</span>
+                      ) : null}
+                      {formatARS(pizza.price)}
+                    </em>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <aside className="hidden border-t border-cream/10 pt-3 md:block md:border-t-0 md:border-l md:pt-0 md:pl-4">
+          <aside className="border-t border-cream/10 pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
             <p className="text-[0.72rem] tracking-[0.18em] text-accent uppercase">Esta pizza</p>
             <ul className="mt-3 grid list-none gap-3 p-0">
               <li>
@@ -190,28 +190,13 @@ export function HalfModal({ open, seedId, onClose, onAdded }: HalfModalProps) {
             ) : null}
             <button
               type="button"
-              className="mt-4 min-h-12 w-full rounded-full bg-accent px-5 text-cream disabled:cursor-not-allowed disabled:opacity-40"
+              className="mt-4 w-full rounded-full bg-accent px-5 py-3 text-cream disabled:cursor-not-allowed disabled:opacity-40"
               disabled={!ready}
               onClick={confirm}
             >
               {price == null ? "Sumar al pedido" : `Sumar · ${formatARS(price)}`}
             </button>
           </aside>
-        </div>
-
-        <div className="mt-3 flex items-center gap-3 border-t border-cream/10 pt-3 md:hidden">
-          <div className="min-w-[5.5rem]">
-            <p className="text-[0.68rem] tracking-[0.14em] text-cream/50 uppercase">Promedio</p>
-            <p className="font-serif text-2xl leading-none">{price == null ? "—" : formatARS(price)}</p>
-          </div>
-          <button
-            type="button"
-            className="inline-flex min-h-12 flex-1 items-center justify-center rounded-full bg-accent px-5 text-cream disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!ready}
-            onClick={confirm}
-          >
-            Sumar al pedido
-          </button>
         </div>
       </div>
     </div>
@@ -232,13 +217,13 @@ function SlotButton({
   onClear: () => void;
 }) {
   return (
-    <div className={`flex min-h-14 items-stretch gap-2 rounded-2xl border p-2 ${active ? "border-accent bg-white/[0.03]" : "border-cream/15"}`}>
-      <button type="button" className="min-h-11 flex-1 px-2 py-1 text-left" onClick={onSelect}>
+    <div className={`flex items-stretch gap-2 rounded-2xl border p-2 ${active ? "border-accent bg-white/[0.03]" : "border-cream/15"}`}>
+      <button type="button" className="flex-1 px-2 py-1 text-left" onClick={onSelect}>
         <span className="block text-[0.68rem] tracking-[0.14em] text-accent uppercase">{label}</span>
         <strong className="block font-medium">{pizza ? pizza.name : "Elegí una variedad"}</strong>
       </button>
       {pizza ? (
-        <button type="button" className="inline-flex min-h-11 items-center px-3 text-sm text-cream/55" onClick={onClear}>
+        <button type="button" className="px-2 text-sm text-cream/55" onClick={onClear}>
           Quitar
         </button>
       ) : null}
