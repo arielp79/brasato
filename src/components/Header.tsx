@@ -11,24 +11,24 @@ export function Header({ onOpenCart, onOpenHalf }: HeaderProps) {
   const { count } = useCart();
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-cream/10 bg-ink/80 backdrop-blur-md">
-      <div className="mx-auto flex h-16 w-[min(1180px,calc(100%-1rem))] items-center justify-between gap-3">
-        <a className="flex items-center gap-3 font-serif text-2xl text-cream no-underline" href="#film">
-          <img src={publicAsset("logo.png")} alt={BRASATO_INFO.brandName} width="44" height="44" className="h-11 w-11 rounded-full object-cover" />
+    <header className="fixed inset-x-0 top-0 z-40 border-b border-cream/10 bg-ink/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <div className="mx-auto flex h-14 w-[min(1180px,calc(100%-1.25rem))] items-center justify-between gap-2 sm:h-16">
+        <a className="flex min-w-0 items-center gap-2.5 font-serif text-2xl text-cream no-underline" href="#film">
+          <img src={publicAsset("logo.png")} alt={BRASATO_INFO.brandName} width="44" height="44" className="h-10 w-10 rounded-full object-cover sm:h-11 sm:w-11" />
           <span className="hidden sm:inline" aria-hidden="true">
             {BRASATO_INFO.brandName}
           </span>
         </a>
-        <nav className="flex items-center gap-1 sm:gap-2" aria-label="Secciones">
-          <a className="hidden px-2 py-2 text-sm no-underline sm:inline" href="#historia">
+        <nav className="flex shrink-0 items-center gap-1 sm:gap-2" aria-label="Secciones">
+          <a className="hidden min-h-11 items-center px-2 text-sm no-underline sm:inline-flex" href="#historia">
             Historia
           </a>
-          <a className="px-2 py-2 text-sm no-underline" href="#carta">
+          <a className="inline-flex min-h-11 items-center px-2.5 text-sm no-underline" href="#carta">
             Carta
           </a>
           <button
             type="button"
-            className="rounded-full border border-cream/25 px-3 py-2 text-sm"
+            className="inline-flex min-h-11 items-center rounded-full border border-cream/25 px-3 text-sm"
             onClick={onOpenHalf}
           >
             <span className="sm:hidden">Mitad</span>
@@ -36,7 +36,7 @@ export function Header({ onOpenCart, onOpenHalf }: HeaderProps) {
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-2 text-sm text-cream"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-3 text-sm text-cream"
             onClick={onOpenCart}
             aria-label={`Abrir pedido, ${count} ${count === 1 ? "pizza" : "pizzas"}`}
           >

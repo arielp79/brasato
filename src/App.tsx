@@ -51,7 +51,7 @@ function Shell() {
         <StorySection />
         <MenuSection onOpenHalf={openHalf} />
       </main>
-      <footer className="border-t border-cream/10 bg-ink px-5 py-12 text-cream">
+      <footer className="border-t border-cream/10 bg-ink px-4 py-12 text-cream sm:px-5">
         <div className="mx-auto flex w-[min(1120px,100%)] flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <img src={publicAsset("logo.png")} alt="" width="72" height="72" className="h-[72px] w-[72px] rounded-full object-cover" />
