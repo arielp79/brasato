@@ -1,32 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { BRASATO_INFO, PIZZAS_MENU, type PizzaItem } from "../data/menu";
+import { BRASATO_INFO, scrollPizzas, type PizzaItem } from "../data/menu";
 import { useCart } from "../context/CartContext";
 import { formatARS, formatPizzaId } from "../lib/format";
-import { FrameCache, detectFrameCount, frameSrc, publicAsset } from "../lib/frames";
+import { publicAsset } from "../lib/frames";
 
 gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
-type Chapter =
-  | { id: string; kind: "intro" }
-  | { id: string; kind: "masa" }
-  | { id: string; kind: "pizza"; pizza: PizzaItem }
-  | { id: string; kind: "half" };
+const STAGE_COUNT = 8;
+const MOBILE_MAX = 768;
 
 type ScrollytellingProps = {
   onOpenHalf: (pizzaId?: number) => void;
 };
-
-function buildChapters(): Chapter[] {
-  const featured = PIZZAS_MENU.filter((pizza) => pizza.featuredInScroll);
-  return [
-    { id: "intro", kind: "intro" },
-    { id: "masa", kind: "masa" },
-    ...featured.map((pizza) => ({ id: `pizza-${pizza.id}`, kind: "pizza" as const, pizza })),
-    { id: "half", kind: "half" },
-  ];
-}
 
 function usePrefersReducedMotion() {
   const [reduce, setReduce] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -41,6 +29,12 @@ function usePrefersReducedMotion() {
   return reduce;
 }
 
+function measureRunway() {
+  const height = window.innerHeight;
+  const scene = Math.round(height * (window.innerWidth < MOBILE_MAX ? 0.78 : 1));
+  return scene * STAGE_COUNT + height;
+}
+
 export function Scrollytelling({ onOpenHalf }: ScrollytellingProps) {
   const reduce = usePrefersReducedMotion();
   if (reduce) return <StaticFilm onOpenHalf={onOpenHalf} />;
@@ -48,90 +42,99 @@ export function Scrollytelling({ onOpenHalf }: ScrollytellingProps) {
 }
 
 function ScrollFilm({ onOpenHalf }: ScrollytellingProps) {
-  const chapters = useMemo(() => buildChapters(), []);
+  const pizzas = useMemo(() => scrollPizzas(), []);
   const sectionRef = useRef<HTMLElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const railRef = useRef<HTMLSpanElement>(null);
-  const barRef = useRef<HTMLSpanElement>(null);
-  const [frameCount, setFrameCount] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const slots = useRef<Array<HTMLDivElement | null>>([]);
   const [ready, setReady] = useState(false);
-  const [chapter, setChapter] = useState(0);
+  const [index, setIndex] = useState(0);
   const [runway, setRunway] = useState(0);
 
   useEffect(() => {
+    let pending = pizzas.length;
+    if (pending === 0) return;
     let cancelled = false;
-    let value = 12;
-    const timer = window.setInterval(() => {
-      value = Math.min(value + 4, 46);
-      if (barRef.current) barRef.current.style.width = `${value}%`;
-    }, 160);
-
-    detectFrameCount().then((count) => {
-      if (cancelled) return;
-      window.clearInterval(timer);
-      if (barRef.current) barRef.current.style.width = "64%";
-      if (count === 0) setFailed(true);
-      else setFrameCount(count);
+    const finish = () => {
+      pending -= 1;
+      if (!cancelled && pending <= 0) setReady(true);
+    };
+    const images = pizzas.map((pizza) => {
+      const img = new Image();
+      img.onload = finish;
+      img.onerror = finish;
+      img.src = publicAsset(pizza.image ?? "");
+      return img;
     });
-
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      for (const img of images) {
+        img.onload = null;
+        img.onerror = null;
+      }
     };
+  }, [pizzas]);
+
+  useEffect(() => {
+    const apply = () => setRunway(measureRunway());
+    apply();
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    const onResize = () => {
+      const nextWidth = window.innerWidth;
+      const nextHeight = window.innerHeight;
+      const widthChanged = Math.abs(nextWidth - width) >= 48;
+      const heightChanged = Math.abs(nextHeight - height) >= 160;
+      if (!widthChanged && !heightChanged) return;
+      width = nextWidth;
+      height = nextHeight;
+      apply();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   useEffect(() => {
-    if (!frameCount) return;
-    const apply = () => {
-      const perFrame = window.innerWidth < 760 ? 12 : 18;
-      setRunway(frameCount * perFrame + window.innerHeight);
-    };
-    apply();
-    window.addEventListener("resize", apply);
-    return () => window.removeEventListener("resize", apply);
-  }, [frameCount]);
-
-  useEffect(() => {
-    if (!frameCount || !runway) return;
+    if (!runway || pizzas.length === 0) return;
     const section = sectionRef.current;
-    const canvasNode = canvasRef.current;
-    if (!section || !canvasNode) return;
-    const canvas: HTMLCanvasElement = canvasNode;
-    const cache = new FrameCache(frameCount);
+    if (!section) return;
+    const count = pizzas.length;
     const target = { progress: 0 };
     const smooth = { progress: 0 };
-    let lastChapter = -1;
-    let revealed = false;
+    let lastIndex = -1;
+    const ease = window.innerWidth < MOBILE_MAX ? 0.28 : 0.16;
 
     const paint = (progress: number) => {
-      const exact = progress * (frameCount - 1);
-      const baseIndex = Math.max(0, Math.min(frameCount - 1, Math.floor(exact)));
-      const nextIndex = Math.min(frameCount - 1, baseIndex + 1);
-      const mix = exact - baseIndex;
+      const scaled = Math.min(progress, 0.999999) * count;
+      const stage = Math.max(0, Math.min(count - 1, Math.floor(scaled)));
+      const local = scaled - stage;
+      const fade = stage === 0 ? 1 : Math.min(1, local / 0.38);
 
-      cache.touch(baseIndex, (index) => {
-        const current = Math.round(smooth.progress * (frameCount - 1));
-        if (Math.abs(index - current) <= 1) paint(smooth.progress);
+      slots.current.forEach((slot, slotIndex) => {
+        if (!slot) return;
+        if (slotIndex === stage) {
+          gsap.set(slot, {
+            autoAlpha: fade,
+            scale: 0.92 + 0.08 * fade,
+            rotation: (slotIndex % 2 === 0 ? -6 : 6) * (1 - fade),
+            zIndex: 2,
+          });
+          return;
+        }
+        if (slotIndex === stage - 1) {
+          gsap.set(slot, {
+            autoAlpha: 1 - fade,
+            scale: 1 + 0.06 * fade,
+            rotation: (slotIndex % 2 === 0 ? 5 : -5) * fade,
+            zIndex: 1,
+          });
+          return;
+        }
+        gsap.set(slot, { autoAlpha: 0, scale: 0.92, rotation: 0, zIndex: 0 });
       });
 
-      const base = cache.get(baseIndex);
-      const next = cache.get(nextIndex);
-      const visible = base ?? next;
-      if (!visible) return;
-
-      renderFrames(canvas, visible, base && next && next !== base ? next : undefined, mix);
-      if (!revealed) {
-        revealed = true;
-        setReady(true);
+      if (stage !== lastIndex) {
+        lastIndex = stage;
+        setIndex(stage);
       }
-
-      const nextChapter = Math.min(chapters.length - 1, Math.floor(Math.min(progress, 0.999999) * chapters.length));
-      if (nextChapter !== lastChapter) {
-        lastChapter = nextChapter;
-        setChapter(nextChapter);
-      }
-      if (railRef.current) railRef.current.style.transform = `scaleY(${progress})`;
     };
 
     let trigger: ScrollTrigger | undefined;
@@ -140,6 +143,7 @@ function ScrollFilm({ onOpenHalf }: ScrollytellingProps) {
         trigger: section,
         start: "top top",
         end: "bottom bottom",
+        invalidateOnRefresh: true,
         onUpdate: (self) => {
           target.progress = self.progress;
         },
@@ -150,24 +154,20 @@ function ScrollFilm({ onOpenHalf }: ScrollytellingProps) {
 
     const tick = () => {
       const delta = target.progress - smooth.progress;
-      smooth.progress += Math.abs(delta) < 0.0008 ? delta : delta * 0.12;
+      smooth.progress += Math.abs(delta) < 0.0008 ? delta : delta * ease;
       paint(smooth.progress);
     };
 
     gsap.ticker.add(tick);
     paint(smooth.progress);
-    const observer = new ResizeObserver(() => paint(smooth.progress));
-    observer.observe(canvas);
 
     return () => {
       gsap.ticker.remove(tick);
-      observer.disconnect();
       context.revert();
-      cache.dispose();
     };
-  }, [chapters.length, frameCount, runway]);
+  }, [pizzas.length, runway]);
 
-  const current = chapters[chapter] ?? chapters[0];
+  const current = pizzas[index] ?? pizzas[0];
 
   return (
     <section
@@ -177,26 +177,38 @@ function ScrollFilm({ onOpenHalf }: ScrollytellingProps) {
       style={{ height: runway ? `${runway}px` : "100vh" }}
       aria-label="Recorrido de la carta"
     >
-      <div className="sticky top-0 h-[100vh] overflow-hidden">
-        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-ink/80 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-ink/85 to-transparent" />
-        <div className="absolute top-1/2 right-5 hidden h-32 w-px -translate-y-1/2 bg-cream/20 md:block" aria-hidden="true">
-          <span ref={railRef} className="block h-full w-full origin-top scale-y-0 bg-cream" />
+      <div className="sticky top-0 h-[100vh] w-screen max-w-full overflow-hidden bg-ink">
+        <div className="absolute inset-0">
+          {pizzas.map((pizza, pizzaIndex) => (
+            <div
+              key={pizza.id}
+              ref={(node) => {
+                slots.current[pizzaIndex] = node;
+              }}
+              className="absolute inset-0 flex items-center justify-center will-change-transform"
+              style={{ opacity: pizzaIndex === 0 ? 1 : 0 }}
+            >
+              <img
+                src={publicAsset(pizza.image ?? "")}
+                alt={pizza.name}
+                className="h-[100vh] w-[100vw] max-w-none origin-center translate-y-[7%] scale-[1.58] object-contain object-center md:translate-y-0 md:scale-[1.16]"
+                draggable={false}
+              />
+            </div>
+          ))}
         </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-ink via-ink/55 to-transparent md:hidden" />
+        <div className="pointer-events-none absolute bottom-0 left-0 hidden h-[62%] w-[min(42rem,46%)] bg-gradient-to-tr from-ink via-ink/45 to-transparent md:block" />
         {current ? (
-          <ChapterCard chapter={current} index={chapter} total={chapters.length} onOpenHalf={onOpenHalf} />
+          <div className="absolute inset-x-3 bottom-[max(0.85rem,env(safe-area-inset-bottom))] z-10 md:inset-x-auto md:bottom-8 md:left-8 md:w-[min(26rem,36vw)]">
+            <PizzaCard pizza={current} index={index} total={pizzas.length} onOpenHalf={onOpenHalf} />
+          </div>
         ) : null}
         {!ready ? (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-ink">
             <img src={publicAsset("logo.png")} alt="" className="h-24 w-24 rounded-full object-cover" />
             <p className="mt-6 font-serif text-5xl text-cream">{BRASATO_INFO.brandName}</p>
-            <div className="mt-8 h-px w-44 overflow-hidden bg-cream/15">
-              <span ref={barRef} className="block h-px w-[12%] bg-accent" />
-            </div>
-            <p className="mt-4 text-[0.68rem] tracking-[0.28em] text-cream/60 uppercase">
-              {failed ? "No se encontraron los fotogramas" : "Encendiendo el horno"}
-            </p>
+            <p className="mt-4 text-[0.68rem] tracking-[0.28em] text-cream/60 uppercase">Encendiendo el horno</p>
           </div>
         ) : null}
       </div>
@@ -204,74 +216,31 @@ function ScrollFilm({ onOpenHalf }: ScrollytellingProps) {
   );
 }
 
-function renderFrames(canvas: HTMLCanvasElement, base: HTMLImageElement, next: HTMLImageElement | undefined, mix: number) {
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  if (!width || !height) return;
-
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const pixelWidth = Math.round(width * dpr);
-  const pixelHeight = Math.round(height * dpr);
-  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-    canvas.width = pixelWidth;
-    canvas.height = pixelHeight;
-  }
-
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = "high";
-  context.globalAlpha = 1;
-  context.fillStyle = "#0B0B0C";
-  context.fillRect(0, 0, pixelWidth, pixelHeight);
-  const lift = height < 760 ? pixelHeight * 0.08 : 0;
-  drawCover(context, pixelWidth, pixelHeight, base, 1, lift);
-  if (next && mix > 0.02) drawCover(context, pixelWidth, pixelHeight, next, mix, lift);
-  context.globalAlpha = 1;
-}
-
-function drawCover(
-  context: CanvasRenderingContext2D,
-  pixelWidth: number,
-  pixelHeight: number,
-  img: HTMLImageElement,
-  alpha: number,
-  lift: number,
-) {
-  const crop = 0.085;
-  const sourceX = img.naturalWidth * crop;
-  const sourceY = img.naturalHeight * crop;
-  const sourceWidth = img.naturalWidth * (1 - crop * 2);
-  const sourceHeight = img.naturalHeight * (1 - crop * 2);
-  const scale = Math.max(pixelWidth / sourceWidth, pixelHeight / sourceHeight);
-  const destWidth = sourceWidth * scale;
-  const destHeight = sourceHeight * scale;
-  const destX = (pixelWidth - destWidth) / 2;
-  const destY = (pixelHeight - destHeight) / 2 - lift;
-  context.globalAlpha = alpha;
-  context.drawImage(img, sourceX, sourceY, sourceWidth, sourceHeight, destX, destY, destWidth, destHeight);
-}
-
 function StaticFilm({ onOpenHalf }: ScrollytellingProps) {
-  const featured = PIZZAS_MENU.filter((pizza) => pizza.featuredInScroll);
+  const pizzas = scrollPizzas();
 
   return (
     <section id="film" className="bg-ink" aria-label="Recorrido de la carta">
-      <img src={frameSrc(0)} alt="Pizza de Brasato en mitad y mitad" className="h-[70vh] w-full object-cover" />
-      <div className="mx-auto w-[min(1120px,calc(100%-2.5rem))] py-12">
+      <div className="mx-auto w-[min(1120px,calc(100%-2rem))] py-16">
         <p className="text-[0.72rem] tracking-[0.22em] text-accent uppercase">
           {BRASATO_INFO.handle} · {BRASATO_INFO.city}
         </p>
         <h2 className="mt-3 font-serif text-5xl text-cream">{BRASATO_INFO.brandName}</h2>
-        <p className="mt-4 max-w-2xl text-cream/75">{BRASATO_INFO.baseDescription}</p>
-        <div className="mt-10 grid gap-8">
-          {featured.map((pizza) => (
-            <article key={pizza.id} className="border-t border-cream/15 pt-6">
-              <p className="text-[0.72rem] tracking-[0.18em] text-accent uppercase">Destacada · {formatPizzaId(pizza.id)}</p>
-              <h3 className="mt-2 font-serif text-3xl">{pizza.name}</h3>
-              <p className="mt-2 text-cream/70">{pizza.ingredients}</p>
-              <p className="mt-3 font-serif text-3xl">{formatARS(pizza.price)}</p>
-              <PizzaActions pizza={pizza} onOpenHalf={onOpenHalf} />
+        <div className="mt-10 grid gap-10">
+          {pizzas.map((pizza) => (
+            <article key={pizza.id} className="grid items-center gap-6 border-t border-cream/15 pt-8 md:grid-cols-[1fr_1fr]">
+              <img
+                src={publicAsset(pizza.image ?? "")}
+                alt={pizza.name}
+                className="mx-auto max-h-[420px] w-full object-contain"
+              />
+              <div>
+                <p className="text-[0.72rem] tracking-[0.18em] text-accent uppercase">{formatPizzaId(pizza.id)}</p>
+                <h3 className="mt-2 font-serif text-3xl">{pizza.name}</h3>
+                <p className="mt-2 text-cream/70">{pizza.ingredients}</p>
+                <p className="mt-3 font-serif text-3xl">{formatARS(pizza.price)}</p>
+                <PizzaActions pizza={pizza} onOpenHalf={onOpenHalf} />
+              </div>
             </article>
           ))}
         </div>
@@ -280,79 +249,35 @@ function StaticFilm({ onOpenHalf }: ScrollytellingProps) {
   );
 }
 
-function ChapterCard({
-  chapter,
+function PizzaCard({
+  pizza,
   index,
   total,
   onOpenHalf,
 }: {
-  chapter: Chapter;
+  pizza: PizzaItem;
   index: number;
   total: number;
   onOpenHalf: (pizzaId?: number) => void;
 }) {
   return (
     <article
-      key={chapter.id}
-      className="rise pointer-events-auto absolute right-4 bottom-4 left-4 z-10 max-h-[48vh] overflow-auto rounded-3xl border border-cream/15 bg-ink/70 p-6 shadow-[0_30px_80px_rgba(0,0,0,0.35)] backdrop-blur-xl md:bottom-10 md:left-10 md:w-[28rem] md:p-8"
+      key={pizza.id}
+      className="rise pointer-events-auto rounded-2xl border border-cream/15 bg-ink/55 p-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-xl md:rounded-3xl md:bg-ink/45 md:p-6"
     >
-      <span className="mb-4 block h-px w-10 bg-accent" />
-      <p className="text-[0.72rem] tracking-[0.18em] text-cream/70 uppercase">
+      <span className="mb-2 block h-px w-8 bg-accent md:mb-3 md:w-10" />
+      <p className="text-[0.68rem] tracking-[0.18em] text-cream/70 uppercase">
         {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
+        <span className="text-accent"> · {formatPizzaId(pizza.id)}</span>
       </p>
-      {chapter.kind === "intro" ? (
-        <>
-          <p className="mt-3 text-[0.72rem] tracking-[0.22em] text-accent uppercase">
-            {BRASATO_INFO.handle} · {BRASATO_INFO.city}
-          </p>
-          <h2 className="mt-2 font-serif text-[clamp(2.4rem,4vw,3.5rem)] leading-[0.95] font-medium">{BRASATO_INFO.brandName}</h2>
-          <p className="mt-3 text-cream/75">{BRASATO_INFO.baseDescription}</p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <a href="#carta" className="rounded-full bg-accent px-5 py-3 text-sm text-cream">
-              Ver la carta
-            </a>
-            <button type="button" className="rounded-full border border-cream/30 px-5 py-3 text-sm" onClick={() => onOpenHalf()}>
-              Mitad y mitad
-            </button>
-          </div>
-          <p className="mt-4 text-[0.68rem] tracking-[0.18em] text-cream/45 uppercase">Deslizá para recorrer</p>
-        </>
-      ) : null}
-      {chapter.kind === "masa" ? (
-        <>
-          <p className="mt-3 text-[0.72rem] tracking-[0.22em] text-accent uppercase">Masa madre</p>
-          <h2 className="mt-2 font-serif text-[clamp(2rem,3.5vw,3rem)] leading-[1.02] font-medium">
-            {BRASATO_INFO.highlights[0]}
-          </h2>
-          <p className="mt-3 text-cream/75">{BRASATO_INFO.highlights[1]}</p>
-        </>
-      ) : null}
-      {chapter.kind === "pizza" ? (
-        <>
-          <p className="mt-3 text-[0.72rem] tracking-[0.22em] text-accent uppercase">
-            Destacada · {formatPizzaId(chapter.pizza.id)}
-          </p>
-          <h2 className="mt-2 font-serif text-[clamp(2rem,3.6vw,3.2rem)] leading-[0.96] font-medium">{chapter.pizza.name}</h2>
-          <p className="mt-3 text-cream/75">{chapter.pizza.ingredients}</p>
-          <p className="mt-3 font-serif text-3xl">{formatARS(chapter.pizza.price)}</p>
-          <PizzaActions pizza={chapter.pizza} onOpenHalf={onOpenHalf} />
-        </>
-      ) : null}
-      {chapter.kind === "half" ? (
-        <>
-          <p className="mt-3 text-[0.72rem] tracking-[0.22em] text-accent uppercase">Mitad y mitad</p>
-          <h2 className="mt-2 font-serif text-[clamp(2.1rem,4vw,3.3rem)] leading-[0.95] font-medium">Dos variedades, una pizza.</h2>
-          <p className="mt-3 text-cream/75">Elegí cualquier combinación de la carta. El precio es el promedio de las dos mitades.</p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <button type="button" className="rounded-full bg-accent px-5 py-3 text-sm text-cream" onClick={() => onOpenHalf()}>
-              Elegir las mitades
-            </button>
-            <a href="#carta" className="rounded-full border border-cream/30 px-5 py-3 text-sm">
-              Ver la carta
-            </a>
-          </div>
-        </>
-      ) : null}
+      <h2 className="mt-1 font-serif text-[1.35rem] leading-[1.08] font-medium md:mt-2 md:text-[clamp(1.7rem,2.4vw,2.4rem)] md:leading-tight">
+        {pizza.name}
+      </h2>
+      <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-cream/75 md:mt-2 md:line-clamp-3 md:text-[0.95rem]">
+        {pizza.ingredients}
+      </p>
+      <p className="mt-2 font-serif text-2xl md:text-[1.85rem]">{formatARS(pizza.price)}</p>
+      <PizzaActions pizza={pizza} onOpenHalf={onOpenHalf} />
     </article>
   );
 }
@@ -361,11 +286,19 @@ function PizzaActions({ pizza, onOpenHalf }: { pizza: PizzaItem; onOpenHalf: (pi
   const { addPizza } = useCart();
 
   return (
-    <div className="mt-5 flex flex-wrap gap-3">
-      <button type="button" className="rounded-full bg-accent px-5 py-3 text-sm text-cream" onClick={() => addPizza(pizza)}>
+    <div className="mt-3 flex flex-wrap gap-2 md:mt-5 md:gap-3">
+      <button
+        type="button"
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-accent px-5 text-sm text-cream"
+        onClick={() => addPizza(pizza)}
+      >
         Sumar · {formatARS(pizza.price)}
       </button>
-      <button type="button" className="rounded-full border border-cream/30 px-5 py-3 text-sm" onClick={() => onOpenHalf(pizza.id)}>
+      <button
+        type="button"
+        className="inline-flex min-h-11 items-center justify-center rounded-full border border-cream/30 px-5 text-sm"
+        onClick={() => onOpenHalf(pizza.id)}
+      >
         Mitad y mitad
       </button>
     </div>
