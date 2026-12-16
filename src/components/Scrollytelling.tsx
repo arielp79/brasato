@@ -177,7 +177,7 @@ function ScrollFilm({ onOpenHalf }: ScrollytellingProps) {
       style={{ height: runway ? `${runway}px` : "100vh" }}
       aria-label="Recorrido de la carta"
     >
-      <div className="sticky top-0 h-[100vh] w-screen max-w-full overflow-hidden bg-ink">
+      <div className="film-stage sticky top-0 h-[100vh] w-screen max-w-full overflow-hidden bg-ink">
         <div className="absolute inset-0">
           {pizzas.map((pizza, pizzaIndex) => (
             <div
@@ -191,16 +191,15 @@ function ScrollFilm({ onOpenHalf }: ScrollytellingProps) {
               <img
                 src={publicAsset(pizza.image ?? "")}
                 alt={pizza.name}
-                className="h-[100vh] w-[100vw] max-w-none origin-center translate-y-[7%] scale-[1.58] object-contain object-center md:translate-y-0 md:scale-[1.16]"
+                className="scroll-pizza h-[100vh] w-[100vw] max-w-none origin-center translate-y-[7%] scale-[1.58] object-contain object-center"
                 draggable={false}
               />
             </div>
           ))}
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-ink via-ink/55 to-transparent md:hidden" />
-        <div className="pointer-events-none absolute bottom-0 left-0 hidden h-[62%] w-[min(42rem,46%)] bg-gradient-to-tr from-ink via-ink/45 to-transparent md:block" />
         {current ? (
-          <div className="absolute inset-x-3 bottom-[max(0.85rem,env(safe-area-inset-bottom))] z-10 md:inset-x-auto md:bottom-8 md:left-8 md:w-[min(26rem,36vw)]">
+          <div className="absolute inset-x-3 bottom-[max(0.85rem,env(safe-area-inset-bottom))] z-10 md:inset-x-auto md:right-auto md:bottom-auto md:left-8 md:top-1/2 md:w-[min(26rem,36vw)] md:-translate-y-1/2">
             <PizzaCard pizza={current} index={index} total={pizzas.length} onOpenHalf={onOpenHalf} />
           </div>
         ) : null}

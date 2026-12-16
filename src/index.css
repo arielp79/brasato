@@ -44,6 +44,21 @@ body {
   animation: rise 0.55s ease;
 }
 
+/* Escritorio: la foto se corre a la derecha para que la ficha, a la
+   izquierda y a la altura del centro de la pizza, no la tape. */
+@media (min-width: 768px) {
+  #film .film-stage {
+    --card-space: calc(2rem + min(26rem, 36vw));
+    --pizza-fit: min(1.16, (100vw - var(--card-space) - 1.5rem) / 68.9vw);
+    --pizza-shift: calc(var(--card-space) + 1.5rem - 50vw + 36vw * var(--pizza-fit));
+  }
+
+  #film img.scroll-pizza {
+    translate: var(--pizza-shift) 0;
+    scale: var(--pizza-fit);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
