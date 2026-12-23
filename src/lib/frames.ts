@@ -37,6 +37,36 @@ export async function detectFrameCount() {
   return low;
 }
 
+export function loadFrame(index: number) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`No se pudo cargar el frame ${index + 1}`));
+    img.src = frameSrc(index);
+  });
+}
+
+export async function preloadAllFrames(
+  count: number,
+  onProgress?: (loaded: number, total: number) => void,
+) {
+  const images = new Array<HTMLImageElement>(count);
+  let loaded = 0;
+  const queue = Array.from({ length: count }, (_, index) => index);
+  const workers = Array.from({ length: Math.min(6, count) }, async () => {
+    while (queue.length) {
+      const index = queue.shift();
+      if (index === undefined) return;
+      images[index] = await loadFrame(index);
+      loaded += 1;
+      onProgress?.(loaded, count);
+    }
+  });
+  await Promise.all(workers);
+  return images;
+}
+
 const CACHE_LIMIT = 24;
 
 export class FrameCache {

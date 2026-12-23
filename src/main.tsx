@@ -4,6 +4,7 @@ import "@fontsource-variable/fraunces";
 import "@fontsource-variable/outfit";
 import { App } from "./App";
 import "./index.css";
+import "./mobile.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

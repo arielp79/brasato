@@ -37,15 +37,16 @@ function usePrefersReducedMotion() {
 function fondoRect(width = window.innerWidth, height = window.innerHeight) {
   const mobile = width < 768;
   const short = height < 860;
+  const mobileLayout = mobile ? mobileStageLayout(width, height, currentCopyHeight()) : null;
   const scale = mobile
-    ? (width * 0.7) / (FONDO_W * RING.rx * 2)
+    ? Math.min(width * 0.98, (mobileLayout?.pizzaW ?? width) * 1.04) / (FONDO_W * RING.rx * 2)
     : Math.min(width / FONDO_W, height / FONDO_H) * (short ? 0.9 : 0.96);
   const drawW = FONDO_W * scale;
   const drawH = FONDO_H * scale;
   const left = (width - drawW) / 2;
   const ringCy = drawH * RING.cy;
   const top = mobile
-    ? height * 0.30 - ringCy
+    ? (mobileLayout?.pizzaCy ?? height * 0.3) - ringCy
     : short
       ? height * 0.46 - ringCy
       : (height - drawH) / 2 - height * 0.08;
@@ -83,18 +84,38 @@ function layoutCopy(copy: HTMLElement | null) {
   if (visible) copy.style.height = `${visible.offsetHeight}px`;
   copy.style.left = `${metrics.width < 768 ? metrics.width / 2 : metrics.cx}px`;
   if (metrics.width < 768) {
-    const pizza = mobilePizzaBox(metrics);
-    copy.style.top = `${pizza.bottom + 14}px`;
+    const layout = mobileStageLayout(metrics.width, metrics.height, visible?.offsetHeight ?? 180);
+    copy.style.top = `${layout.copyTop}px`;
     return;
   }
   copy.style.top = `${metrics.cy - 24}px`;
 }
 
-function mobilePizzaBox(metrics = stageMetrics()) {
-  const width = Math.min(metrics.width * 0.72, 292);
-  const height = width * (1530 / 2720);
-  const cy = metrics.height * 0.30;
-  return { width, height, cy, bottom: cy + height / 2 };
+function currentCopyHeight() {
+  const visible =
+    document.querySelector<HTMLElement>('#carta [data-orbit-copy][aria-hidden="false"]') ??
+    document.querySelector<HTMLElement>("#carta [data-orbit-copy]");
+  return visible?.offsetHeight || 180;
+}
+
+function mobileStageLayout(width: number, height: number, copyHeight = currentCopyHeight()) {
+  const header = 92;
+  const bottomSafe = 16;
+  const pizzaW = Math.min(width * 0.94, 372);
+  const pizzaH = pizzaW * (1530 / 2720);
+  const gapPizzaCopy = 10;
+  const gapCopyDots = 12;
+  const dots = 18;
+  const block = pizzaH + gapPizzaCopy + copyHeight + gapCopyDots + dots;
+  const top = header + Math.max(4, (height - header - bottomSafe - block) / 2);
+  return {
+    pizzaW,
+    pizzaH,
+    pizzaCy: top + pizzaH / 2,
+    pizzaBottom: top + pizzaH,
+    copyTop: top + pizzaH + gapPizzaCopy,
+    dotsTop: top + pizzaH + gapPizzaCopy + copyHeight + gapCopyDots,
+  };
 }
 
 function slotPoint(delta: number, metrics = stageMetrics()) {
@@ -102,10 +123,10 @@ function slotPoint(delta: number, metrics = stageMetrics()) {
   const topAngle = ((shortDesktop ? 116 : 128) * Math.PI) / 180;
   const theta = delta * topAngle;
   if (metrics.width < 768) {
-    const pizza = mobilePizzaBox(metrics);
+    const layout = mobileStageLayout(metrics.width, metrics.height);
     return {
-      x: metrics.width / 2 + delta * metrics.width * 0.42,
-      y: pizza.cy,
+      x: metrics.width / 2 + delta * metrics.width * 0.18,
+      y: layout.pizzaCy,
     };
   }
   return {
@@ -124,17 +145,29 @@ function poseFor(delta: number) {
   const opacity = distance > 1.45 ? 0 : distance > 1.05 ? Math.max(0, (1.45 - distance) / 0.4) * 0.94 : 0.94 + near * 0.06;
   const mobile = metrics.width < 768;
 
+  if (mobile) {
+    return {
+      x: point.x - metrics.width / 2,
+      y: point.y - metrics.height / 2,
+      scale: 1,
+      blur: 0,
+      opacity: distance < 0.5 ? 1 : 0,
+      z: distance < 0.5 ? 30 : 10,
+    };
+  }
+
   return {
     x: point.x - metrics.width / 2,
     y: point.y - metrics.height / 2,
-    scale: distance < 0.02 ? 1 : mobile ? 0.72 : scale,
+    scale: distance < 0.02 ? 1 : scale,
     blur,
-    opacity: mobile ? (distance < 0.18 ? 1 - distance * 2.4 : 0) : distance < 0.02 ? 1 : opacity,
+    opacity: distance < 0.02 ? 1 : opacity,
     z: Math.round(10 + near * 20),
   };
 }
 
-function copyVisibility(distance: number) {
+function copyVisibility(distance: number, mobile = false) {
+  if (mobile) return { opacity: distance < 0.5 ? 1 : 0, y: 0 };
   if (distance >= 0.36) return { opacity: 0, y: 16 };
   if (distance <= 0.1) return { opacity: 1, y: 0 };
   const amount = (0.36 - distance) / 0.26;
@@ -149,23 +182,78 @@ function wrappedDelta(index: number, center: number) {
   return delta;
 }
 
+function imageReady(node: HTMLElement) {
+  const image = node as HTMLImageElement;
+  return image.complete && image.naturalWidth > 0;
+}
+
+function visiblePizzaIndex(pizzas: HTMLElement[], active: number) {
+  if (pizzas[active] && imageReady(pizzas[active])) return active;
+  let best = active;
+  let bestDist = Number.POSITIVE_INFINITY;
+  pizzas.forEach((node, index) => {
+    if (!imageReady(node)) return;
+    const dist = Math.abs(index - active);
+    if (dist < bestDist) {
+      best = index;
+      bestDist = dist;
+    }
+  });
+  return best;
+}
+
 function applyOrbit(pizzas: HTMLElement[], copies: HTMLElement[], progress: number) {
   const center = START_CENTER + progress * (PIZZAS.length - 1);
-
+  const mobile = window.innerWidth < 768;
+  const active = Math.round(center);
+  const shown = mobile ? visiblePizzaIndex(pizzas, active) : active;
   pizzas.forEach((node, index) => {
-    const pose = poseFor(wrappedDelta(index, center));
-    node.style.opacity = String(pose.opacity);
+    const pose = poseFor(mobile && index === shown ? 0 : wrappedDelta(index, center));
+    node.style.opacity = String(mobile ? (index === shown ? 1 : 0) : pose.opacity);
     node.style.zIndex = String(pose.z);
     node.style.filter = pose.blur > 0.12 ? `blur(${pose.blur.toFixed(2)}px)` : "none";
     node.style.transform = `translate3d(calc(-50% + ${pose.x}px), calc(-50% + ${pose.y}px), 0) scale(${pose.scale.toFixed(3)})`;
   });
 
   copies.forEach((node, index) => {
-    const visibility = copyVisibility(Math.abs(index - center));
-    node.style.opacity = String(visibility.opacity);
+    const visibility = copyVisibility(Math.abs(index - center), mobile);
+    const opacity = mobile ? (index === shown ? 1 : 0) : visibility.opacity;
+    node.style.opacity = String(opacity);
     node.style.transform = `translate3d(0, ${visibility.y}px, 0)`;
-    node.style.pointerEvents = visibility.opacity > 0.82 ? "auto" : "none";
-    node.setAttribute("aria-hidden", visibility.opacity > 0.82 ? "false" : "true");
+    node.style.pointerEvents = opacity > 0.82 ? "auto" : "none";
+    node.setAttribute("aria-hidden", opacity > 0.82 ? "false" : "true");
+  });
+}
+
+function layoutMobileChrome(dots: HTMLElement | null, stage: HTMLElement | null) {
+  const chrome = dots?.parentElement ?? null;
+  if (!stage || window.innerWidth >= 768) {
+    if (chrome) {
+      chrome.style.top = "";
+      chrome.style.bottom = "";
+      chrome.style.paddingBottom = "";
+    }
+    if (dots) {
+      dots.style.top = "";
+      dots.style.bottom = "";
+    }
+    stage?.querySelectorAll<HTMLElement>("[data-orbit-arrow]").forEach((arrow) => {
+      arrow.style.top = "";
+    });
+    return;
+  }
+  const layout = mobileStageLayout(window.innerWidth, window.innerHeight);
+  if (chrome) {
+    chrome.style.top = `${layout.dotsTop}px`;
+    chrome.style.bottom = "auto";
+    chrome.style.paddingBottom = "0px";
+  }
+  if (dots) {
+    dots.style.top = "0px";
+    dots.style.bottom = "auto";
+  }
+  stage.querySelectorAll<HTMLElement>("[data-orbit-arrow]").forEach((arrow) => {
+    arrow.style.top = `${layout.pizzaCy}px`;
   });
 }
 
@@ -182,7 +270,16 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const fondoRef = useRef<HTMLImageElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
+  const dotsRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<ScrollTrigger | null>(null);
+
+  useEffect(() => {
+    PIZZAS.forEach((pizza) => {
+      const image = new Image();
+      image.src = publicAsset(pizza.image ?? "");
+      void image.decode?.().catch(() => undefined);
+    });
+  }, []);
   const [active, setActive] = useState(0);
   const [listOpen, setListOpen] = useState(false);
 
@@ -195,9 +292,10 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
     const copies = [...stage.querySelectorAll<HTMLElement>("[data-orbit-copy]")];
 
     const paint = (progress: number) => {
-      layoutFondo(fondoRef.current);
       applyOrbit(pizzas, copies, progress);
       layoutCopy(copyRef.current);
+      layoutFondo(fondoRef.current);
+      layoutMobileChrome(dotsRef.current, stageRef.current);
       setActive(Math.round(progress * (PIZZAS.length - 1)));
       section.scrollLeft = 0;
       stage.scrollLeft = 0;
@@ -209,7 +307,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
       start: "top top",
       end: () => `+=${Math.round(window.innerHeight * (window.innerWidth < 768 ? 6.4 : 7.2))}`,
       pin: true,
-      scrub: 1,
+      scrub: window.innerWidth < 768 ? 0.28 : 1,
       anticipatePin: 1,
       invalidateOnRefresh: true,
       onUpdate: (self) => paint(self.progress),
@@ -287,13 +385,16 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
               data-orbit-pizza
               src={publicAsset(item.image ?? "")}
               alt={item.name}
-              className="pointer-events-none absolute top-1/2 left-1/2 w-[min(72vw,292px)] max-w-none will-change-[transform,filter] [mask-image:radial-gradient(ellipse_64%_56%_at_50%_50%,#000_74%,transparent_86%)] md:w-[min(50vw,960px)]"
+              loading="eager"
+              decoding="async"
+              className="pointer-events-none absolute top-1/2 left-1/2 w-[min(94vw,372px)] max-w-none will-change-[transform,filter] [mask-image:radial-gradient(ellipse_64%_56%_at_50%_50%,#000_74%,transparent_86%)] md:w-[min(50vw,960px)]"
             />
           ))}
         </div>
 
         <button
           type="button"
+          data-orbit-arrow
           className="absolute top-[30%] left-2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 md:top-1/2 md:left-6"
           onClick={() => goTo(active - 1)}
           disabled={active <= 0}
@@ -303,6 +404,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
         </button>
         <button
           type="button"
+          data-orbit-arrow
           className="absolute top-[30%] right-2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 md:top-1/2 md:right-6"
           onClick={() => goTo(active + 1)}
           disabled={active >= PIZZAS.length - 1}
@@ -325,7 +427,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
         </div>
 
         <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-20 sm:pb-16">
-          <div className="absolute inset-x-0 bottom-[max(1.1rem,env(safe-area-inset-bottom))] flex justify-center gap-2 pr-16 md:bottom-6 md:pr-0" role="tablist" aria-label="Pizzas de la carta">
+          <div ref={dotsRef} className="absolute inset-x-0 bottom-[max(1.1rem,env(safe-area-inset-bottom))] flex justify-center gap-2 pr-16 md:bottom-6 md:pr-0" role="tablist" aria-label="Pizzas de la carta">
             {PIZZAS.map((pizza, index) => (
               <button
                 key={pizza.id}

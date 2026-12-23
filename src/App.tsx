@@ -7,6 +7,12 @@ import { HalfModal } from "./components/HalfModal";
 import { CartDrawer } from "./components/CartDrawer";
 import { CartButton } from "./components/CartButton";
 import { Toast } from "./components/Toast";
+import { MobileHeader } from "./components/mobile/MobileHeader";
+import { MobileHero } from "./components/mobile/MobileHero";
+import { MobileCarta } from "./components/mobile/MobileCarta";
+import { MobileFooter } from "./components/mobile/MobileFooter";
+import { MobileCartSheet } from "./components/mobile/MobileCartSheet";
+import { useIsMobile } from "./hooks/useIsMobile";
 import { formatPhone } from "./lib/format";
 import { whatsAppChatUrl } from "./lib/whatsapp";
 import { publicAsset } from "./lib/frames";
@@ -20,6 +26,7 @@ export function App() {
 }
 
 function Shell() {
+  const mobile = useIsMobile();
   const [cartOpen, setCartOpen] = useState(false);
   const [half, setHalf] = useState<{ open: boolean; seedId: number | null }>({ open: false, seedId: null });
 
@@ -38,6 +45,27 @@ function Shell() {
   }, []);
 
   const closeCart = useCallback(() => setCartOpen(false), []);
+
+  if (mobile) {
+    return (
+      <>
+        <h1 className="sr-only">
+          {BRASATO_INFO.brandName}, pizzas de masa madre en {BRASATO_INFO.city}
+        </h1>
+        <div className="mobile-shell">
+          <MobileHeader onOpenCart={openCart} />
+          <main>
+            <MobileHero />
+            <MobileCarta onOpenHalf={openHalf} />
+          </main>
+          <MobileFooter />
+        </div>
+        <HalfModal open={half.open} seedId={half.seedId} onClose={closeHalf} onAdded={openCart} />
+        <MobileCartSheet open={cartOpen} onClose={closeCart} />
+        <Toast />
+      </>
+    );
+  }
 
   return (
     <>
