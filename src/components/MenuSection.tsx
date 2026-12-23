@@ -11,18 +11,14 @@ gsap.registerPlugin(ScrollTrigger);
 
 const PIZZAS = scrollPizzas();
 const START_CENTER = 0;
+const FONDO_W = 2688;
+const FONDO_H = 1512;
+const FONDO_RED = "#C20E01";
+const RING = { cx: 0.4911, cy: 0.5164, rx: 0.3075, ry: 0.2915 };
+const SIDE_SCALE = 0.4;
 
 type MenuSectionProps = {
   onOpenHalf: (pizzaId?: number) => void;
-};
-
-type Pose = {
-  x: number;
-  y: number;
-  scale: number;
-  blur: number;
-  opacity: number;
-  z: number;
 };
 
 function usePrefersReducedMotion() {
@@ -38,36 +34,85 @@ function usePrefersReducedMotion() {
   return reduce;
 }
 
-function orbitMetrics(mobile: boolean, width: number, height: number) {
+function fondoRect(width = window.innerWidth, height = window.innerHeight) {
+  const mobile = width < 768;
+  const short = height < 860;
+  const scale = mobile
+    ? (width * 0.98) / (FONDO_W * RING.rx * 2)
+    : Math.min(width / FONDO_W, height / FONDO_H) * (short ? 0.9 : 0.96);
+  const drawW = FONDO_W * scale;
+  const drawH = FONDO_H * scale;
+  const left = (width - drawW) / 2;
+  const ringCy = drawH * RING.cy;
+  const top = mobile
+    ? height * 0.62 - ringCy
+    : short
+      ? height * 0.46 - ringCy
+      : (height - drawH) / 2 - height * 0.08;
+  return { scale, drawW, drawH, left, top };
+}
+
+function stageMetrics(width = window.innerWidth, height = window.innerHeight) {
+  const fondo = fondoRect(width, height);
+
   return {
-    radius: mobile ? Math.min(width * 0.62, height * 0.34) : Math.min(width * 0.3, height * 0.5),
-    step: mobile ? 0.78 : 0.66,
+    width,
+    height,
+    cx: fondo.left + fondo.drawW * RING.cx,
+    cy: fondo.top + fondo.drawH * RING.cy,
+    rx: fondo.drawW * RING.rx,
+    ry: fondo.drawH * RING.ry,
   };
 }
 
-function orbitOffset(delta: number, mobile: boolean, width: number, height: number) {
-  const { radius, step } = orbitMetrics(mobile, width, height);
-  const angle = delta * step;
+function layoutFondo(image: HTMLImageElement | null) {
+  if (!image) return;
+  const fondo = fondoRect();
+  image.style.width = `${fondo.drawW}px`;
+  image.style.height = `${fondo.drawH}px`;
+  image.style.left = `${fondo.left}px`;
+  image.style.top = `${fondo.top}px`;
+}
+
+function layoutCopy(copy: HTMLElement | null) {
+  if (!copy) return;
+  const metrics = stageMetrics();
+  const visible =
+    [...copy.querySelectorAll<HTMLElement>("[data-orbit-copy]")].find((node) => node.getAttribute("aria-hidden") === "false") ??
+    copy.querySelector<HTMLElement>("[data-orbit-copy]");
+  if (visible) copy.style.height = `${visible.offsetHeight}px`;
+  copy.style.left = `${metrics.cx}px`;
+  copy.style.top = `${metrics.cy - (metrics.width < 768 ? 18 : 24)}px`;
+}
+
+function slotPoint(delta: number, metrics = stageMetrics()) {
+  const shortDesktop = metrics.width >= 768 && metrics.height < 860;
+  const topAngle = ((shortDesktop ? 116 : 128) * Math.PI) / 180;
+  const theta = delta * topAngle;
+  const mobile = metrics.width < 768;
+  const frontDrop = mobile ? Math.max(0, 1 - Math.abs(delta)) * metrics.ry * 0.42 : 0;
   return {
-    x: Math.sin(angle) * radius,
-    y: -(1 - Math.cos(angle)) * radius,
+    x: metrics.cx + metrics.rx * Math.sin(theta),
+    y: metrics.cy + metrics.ry * Math.cos(theta) + frontDrop,
   };
 }
 
-function poseFor(delta: number, mobile: boolean, width = window.innerWidth, height = window.innerHeight): Pose {
+function poseFor(delta: number) {
   const distance = Math.abs(delta);
-  const offset = orbitOffset(delta, mobile, width, height);
-  const scale = Math.max(0.12, 1 - Math.min(distance, 1.6) * 0.82);
-  const blur = Math.min(distance, 1.6) * 5;
-  const opacity = distance > 1.35 ? Math.max(0, (1.72 - distance) * 0.45) : Math.max(0.42, 1 - distance * 0.32);
+  const point = slotPoint(delta);
+  const metrics = stageMetrics();
+  const near = Math.max(0, 1 - distance);
+  const scale = SIDE_SCALE + near * (1 - SIDE_SCALE);
+  const blur = distance < 0.04 ? 0 : Math.min(distance, 1.4) * 1.1;
+  const opacity = distance > 1.45 ? 0 : distance > 1.05 ? Math.max(0, (1.45 - distance) / 0.4) * 0.94 : 0.94 + near * 0.06;
 
   return {
-    x: offset.x,
-    y: offset.y,
+    x: point.x - metrics.width / 2,
+    y: point.y - metrics.height / 2,
     scale: distance < 0.02 ? 1 : scale,
-    blur: distance < 0.04 ? 0 : blur,
+    blur,
     opacity: distance < 0.02 ? 1 : opacity,
-    z: Math.round(30 - distance * 12),
+    z: Math.round(10 + near * 20),
   };
 }
 
@@ -78,15 +123,19 @@ function copyVisibility(distance: number) {
   return { opacity: amount, y: (1 - amount) * 14 };
 }
 
+function wrappedDelta(index: number, center: number) {
+  const count = PIZZAS.length;
+  let delta = index - center;
+  while (delta > count / 2) delta -= count;
+  while (delta < -count / 2) delta += count;
+  return delta;
+}
+
 function applyOrbit(pizzas: HTMLElement[], copies: HTMLElement[], progress: number) {
-  const mobile = window.innerWidth < 768;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
   const center = START_CENTER + progress * (PIZZAS.length - 1);
 
   pizzas.forEach((node, index) => {
-    const delta = index - center;
-    const pose = poseFor(delta, mobile, width, height);
+    const pose = poseFor(wrappedDelta(index, center));
     node.style.opacity = String(pose.opacity);
     node.style.zIndex = String(pose.z);
     node.style.filter = pose.blur > 0.12 ? `blur(${pose.blur.toFixed(2)}px)` : "none";
@@ -102,77 +151,6 @@ function applyOrbit(pizzas: HTMLElement[], copies: HTMLElement[], progress: numb
   });
 }
 
-function curvePoint(delta: number, mobile: boolean, width: number, height: number) {
-  const offset = orbitOffset(delta, mobile, width, height);
-  return {
-    x: width / 2 + offset.x,
-    y: height * 0.46 + offset.y,
-  };
-}
-
-function curveSamples(width: number, height: number) {
-  const mobile = width < 768;
-  const inset = mobile ? 36 : 88;
-  const { radius, step } = orbitMetrics(mobile, width, height);
-  const maxX = Math.max(40, width / 2 - inset);
-  const angleMax = Math.asin(Math.min(0.98, maxX / radius));
-  const deltaMax = Math.max(0.95, Math.min(1.7, angleMax / step));
-  const samples = 72;
-  const points = Array.from({ length: samples + 1 }, (_, index) => {
-    const delta = -deltaMax + (index / samples) * deltaMax * 2;
-    return curvePoint(delta, mobile, width, height);
-  });
-  return { points };
-}
-
-function hairlineCurvePath(width: number, height: number) {
-  const { points } = curveSamples(width, height);
-  const commands = [`M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`];
-  for (let index = 1; index < points.length; index += 1) {
-    commands.push(`L ${points[index].x.toFixed(2)} ${points[index].y.toFixed(2)}`);
-  }
-  return commands.join(" ");
-}
-
-function drawOrbitCurve(path: SVGPathElement | null, gradient: SVGLinearGradientElement | null) {
-  if (!path) return;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  path.setAttribute("d", hairlineCurvePath(width, height));
-  if (!gradient) return;
-  const { points } = curveSamples(width, height);
-  const start = points[0];
-  const end = points[points.length - 1];
-  gradient.setAttribute("x1", String(start.x));
-  gradient.setAttribute("y1", String(start.y));
-  gradient.setAttribute("x2", String(end.x));
-  gradient.setAttribute("y2", String(end.y));
-}
-
-function cutCurveBehindPizzas(svg: SVGSVGElement | null, pizzas: HTMLElement[], cuts: SVGEllipseElement[]) {
-  if (!svg) return;
-  const stage = svg.getBoundingClientRect();
-
-  pizzas.forEach((pizza, index) => {
-    const cut = cuts[index];
-    if (!cut) return;
-    const opacity = Number(pizza.style.opacity || "0");
-    if (opacity < 0.04) {
-      cut.setAttribute("rx", "0");
-      cut.setAttribute("ry", "0");
-      return;
-    }
-
-    const rect = pizza.getBoundingClientRect();
-    const blur = Number.parseFloat(pizza.style.filter.replace(/[^\d.]/g, "")) || 0;
-    const pad = 8 + blur;
-    cut.setAttribute("cx", String(rect.left + rect.width / 2 - stage.left));
-    cut.setAttribute("cy", String(rect.top + rect.height / 2 - stage.top));
-    cut.setAttribute("rx", String(rect.width * 0.355 + pad));
-    cut.setAttribute("ry", String(rect.height * 0.335 + pad));
-  });
-}
-
 function scrollToPizza(trigger: ScrollTrigger, index: number) {
   const last = Math.max(1, PIZZAS.length - 1);
   const progress = Math.min(1, Math.max(0, index / last));
@@ -184,9 +162,8 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
   const reduce = usePrefersReducedMotion();
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const curveRef = useRef<SVGPathElement>(null);
-  const gradientRef = useRef<SVGLinearGradientElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
+  const fondoRef = useRef<HTMLImageElement>(null);
+  const copyRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<ScrollTrigger | null>(null);
   const [active, setActive] = useState(0);
   const [listOpen, setListOpen] = useState(false);
@@ -198,13 +175,14 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
 
     const pizzas = [...stage.querySelectorAll<HTMLElement>("[data-orbit-pizza]")];
     const copies = [...stage.querySelectorAll<HTMLElement>("[data-orbit-copy]")];
-    const cuts = [...stage.querySelectorAll<SVGEllipseElement>("[data-orbit-cut]")];
 
     const paint = (progress: number) => {
+      layoutFondo(fondoRef.current);
       applyOrbit(pizzas, copies, progress);
-      drawOrbitCurve(curveRef.current, gradientRef.current);
-      cutCurveBehindPizzas(svgRef.current, pizzas, cuts);
+      layoutCopy(copyRef.current);
       setActive(Math.round(progress * (PIZZAS.length - 1)));
+      section.scrollLeft = 0;
+      stage.scrollLeft = 0;
     };
     paint(0);
 
@@ -222,13 +200,11 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
     triggerRef.current = trigger;
 
     const refresh = () => ScrollTrigger.refresh();
-    const recut = () => cutCurveBehindPizzas(svgRef.current, pizzas, cuts);
     const observer = new ResizeObserver(refresh);
     const film = document.getElementById("film");
     if (film) observer.observe(film);
     window.addEventListener("resize", refresh);
     window.addEventListener("load", refresh);
-    pizzas.forEach((pizza) => pizza.addEventListener("load", recut));
     const frame = requestAnimationFrame(refresh);
 
     return () => {
@@ -236,7 +212,6 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
       observer.disconnect();
       window.removeEventListener("resize", refresh);
       window.removeEventListener("load", refresh);
-      pizzas.forEach((pizza) => pizza.removeEventListener("load", recut));
       trigger.kill();
       triggerRef.current = null;
     };
@@ -261,7 +236,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
 
   if (reduce) {
     return (
-      <section id="carta" className="relative z-[3] bg-logo px-5 py-24 text-cream">
+      <section id="carta" className="relative z-[3] px-5 py-24 text-cream" style={{ background: FONDO_RED }}>
         <div className="mx-auto flex w-[min(1120px,100%)] flex-col gap-16">
           <Header onOpenList={() => setListOpen(true)} />
           {PIZZAS.map((item, index) => (
@@ -274,37 +249,18 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
   }
 
   return (
-    <section id="carta" ref={sectionRef} className="relative z-[3] h-dvh overflow-hidden bg-logo text-cream">
-      <div ref={stageRef} className="relative h-dvh w-full overflow-hidden bg-logo">
+    <section id="carta" ref={sectionRef} className="relative z-[3] h-dvh overflow-clip text-cream" style={{ background: FONDO_RED }}>
+      <div ref={stageRef} className="relative h-dvh w-full overflow-clip" style={{ background: FONDO_RED }}>
+        <img
+          ref={fondoRef}
+          src={publicAsset("fondo2.jpeg")}
+          alt=""
+          className="pointer-events-none absolute max-w-none [mask-image:linear-gradient(to_right,transparent,black_7%,black_93%,transparent),linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)] [mask-composite:intersect]"
+        />
+
         <div className="relative z-10 px-5 pt-8 sm:pt-10">
           <Header onOpenList={() => setListOpen(true)} />
         </div>
-
-        <svg ref={svgRef} className="pointer-events-none absolute inset-0 z-0 h-full w-full" aria-hidden="true">
-          <defs>
-            <linearGradient id="orbit-curve-fade" ref={gradientRef} gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#0B0B0C" stopOpacity="0" />
-              <stop offset="22%" stopColor="#0B0B0C" stopOpacity="0.28" />
-              <stop offset="50%" stopColor="#0B0B0C" stopOpacity="0.42" />
-              <stop offset="78%" stopColor="#0B0B0C" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#0B0B0C" stopOpacity="0" />
-            </linearGradient>
-            <mask id="orbit-curve-mask" maskUnits="userSpaceOnUse">
-              <rect width="100%" height="100%" fill="#fff" />
-              {PIZZAS.map((pizza) => (
-                <ellipse key={pizza.id} data-orbit-cut fill="#000" />
-              ))}
-            </mask>
-          </defs>
-          <path
-            ref={curveRef}
-            fill="none"
-            stroke="url(#orbit-curve-fade)"
-            strokeWidth="1.15"
-            strokeLinecap="round"
-            mask="url(#orbit-curve-mask)"
-          />
-        </svg>
 
         <div className="absolute inset-0 z-[1]">
           {PIZZAS.map((item) => (
@@ -313,14 +269,14 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
               data-orbit-pizza
               src={publicAsset(item.image ?? "")}
               alt={item.name}
-              className="pointer-events-none absolute top-[46%] left-1/2 w-[min(63vw,540px)] max-w-none will-change-[transform,filter] [mask-image:radial-gradient(ellipse_64%_56%_at_50%_50%,#000_74%,transparent_86%)]"
+              className="pointer-events-none absolute top-1/2 left-1/2 w-[min(48vw,188px)] max-w-none will-change-[transform,filter] [mask-image:radial-gradient(ellipse_64%_56%_at_50%_50%,#000_74%,transparent_86%)] sm:w-[min(50vw,960px)]"
             />
           ))}
         </div>
 
         <button
           type="button"
-          className="absolute top-1/2 left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 sm:left-6"
+          className="absolute top-[84%] left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 sm:top-1/2 sm:left-6"
           onClick={() => goTo(active - 1)}
           disabled={active <= 0}
           aria-label="Pizza anterior"
@@ -329,7 +285,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
         </button>
         <button
           type="button"
-          className="absolute top-1/2 right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 sm:right-6"
+          className="absolute top-[84%] right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 sm:top-1/2 sm:right-6"
           onClick={() => goTo(active + 1)}
           disabled={active >= PIZZAS.length - 1}
           aria-label="Pizza siguiente"
@@ -337,14 +293,20 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
           ›
         </button>
 
-        <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-20 sm:pb-16">
-          <div className="relative mx-auto min-h-[15.5rem] w-[min(720px,100%)]">
+        <div
+          ref={copyRef}
+          className="pointer-events-none absolute z-10 w-[min(236px,62vw)] -translate-x-1/2 -translate-y-1/2 sm:w-[min(420px,72vw)]"
+        >
+          <div className="relative h-full w-full">
             {PIZZAS.map((pizza, index) => (
-              <div key={pizza.id} data-orbit-copy className="absolute inset-x-0 bottom-8 will-change-[transform,opacity]">
+              <div key={pizza.id} data-orbit-copy className="pointer-events-auto absolute inset-x-0 top-0 will-change-[transform,opacity]">
                 <PizzaDetails pizza={pizza} index={index} onOpenHalf={onOpenHalf} compact />
               </div>
             ))}
           </div>
+        </div>
+
+        <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-20 sm:pb-16">
           <div className="absolute inset-x-0 bottom-5 flex justify-center gap-2 pr-28 sm:bottom-6 sm:pr-0" role="tablist" aria-label="Pizzas de la carta">
             {PIZZAS.map((pizza, index) => (
               <button
@@ -397,7 +359,7 @@ function PizzaDetails({
   const { addPizza } = useCart();
 
   return (
-    <div className={`mx-auto w-[min(720px,100%)] ${compact ? "pt-4 text-center" : ""}`}>
+    <div className={`mx-auto w-[min(720px,100%)] ${compact ? "pt-0 text-center sm:pt-2" : ""}`}>
       {compact ? null : (
         <img
           src={publicAsset(pizza.image ?? "")}
@@ -405,23 +367,25 @@ function PizzaDetails({
           className="mx-auto mb-6 w-[min(75%,420px)] [mask-image:radial-gradient(ellipse_64%_56%_at_50%_50%,#000_74%,transparent_86%)]"
         />
       )}
-      <p className={`${compact ? "mt-2" : "mt-1"} text-[0.68rem] tracking-[0.28em] text-cream/80 uppercase`}>
+      <p className={`${compact ? "mt-1" : "mt-1"} text-[0.68rem] tracking-[0.28em] text-cream/80 uppercase`}>
         {formatCarouselNumber(index)}
       </p>
-      <h3 className="mt-2 font-serif text-[clamp(1.6rem,3vw,2.4rem)] leading-tight font-medium">{pizza.name}</h3>
-      <p className="mt-2 text-cream/85">{pizza.ingredients}</p>
-      <strong className="mt-3 block font-serif text-3xl font-medium">{formatARS(pizza.price)}</strong>
-      <div className={`mt-4 flex flex-wrap gap-3 ${compact ? "justify-center" : ""}`}>
-        <button type="button" className="rounded-full bg-cream px-5 py-2.5 text-sm text-ink" onClick={() => addPizza(pizza)}>
-          Sumar
-        </button>
-        <button
-          type="button"
-          className="rounded-full border border-cream/40 px-5 py-2.5 text-sm text-cream"
-          onClick={() => onOpenHalf(pizza.id)}
-        >
-          Mitad y mitad
-        </button>
+      <h3 className={`mt-1 font-serif leading-tight font-medium ${compact ? "text-[clamp(0.98rem,3.8vw,1.85rem)]" : "text-[clamp(1.35rem,2.6vw,2.1rem)]"}`}>{pizza.name}</h3>
+      <p className={`mt-1 leading-snug text-cream/85 ${compact ? "text-xs sm:text-base" : "text-sm sm:text-base"}`}>{pizza.ingredients}</p>
+      <div className={compact ? "mt-2 flex flex-col items-center gap-2 max-sm:mt-1 max-sm:gap-1.5 [@media(max-height:860px)]:mt-1 [@media(max-height:860px)]:flex-row [@media(max-height:860px)]:justify-center [@media(max-height:860px)]:gap-3" : ""}>
+        <strong className={`font-serif font-medium ${compact ? "text-xl sm:text-2xl [@media(max-height:860px)]:text-xl" : "mt-2 block text-2xl sm:text-3xl"}`}>{formatARS(pizza.price)}</strong>
+        <div className={`flex gap-3 ${compact ? "justify-center max-sm:gap-1.5" : "mt-3 flex-wrap"}`}>
+          <button type="button" className={`shrink-0 whitespace-nowrap rounded-full bg-cream text-ink ${compact ? "px-3 py-1.5 text-xs sm:px-5 sm:py-2.5 sm:text-sm" : "px-5 py-2.5 text-sm"}`} onClick={() => addPizza(pizza)}>
+            Sumar
+          </button>
+          <button
+            type="button"
+            className={`shrink-0 whitespace-nowrap rounded-full border border-cream/40 text-cream ${compact ? "px-3 py-1.5 text-xs sm:px-5 sm:py-2.5 sm:text-sm" : "px-5 py-2.5 text-sm"}`}
+            onClick={() => onOpenHalf(pizza.id)}
+          >
+            Mitad y mitad
+          </button>
+        </div>
       </div>
     </div>
   );
