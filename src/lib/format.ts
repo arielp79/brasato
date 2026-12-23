@@ -17,6 +17,10 @@ export function formatPizzaId(id: number) {
   return Number.isInteger(id) ? String(id) : String(id);
 }
 
+export function formatCarouselNumber(index: number) {
+  return `N° ${String(index + 1).padStart(2, "0")}`;
+}
+
 export function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }

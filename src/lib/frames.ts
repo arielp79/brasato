@@ -4,7 +4,7 @@ export function publicAsset(path: string) {
 }
 
 export function frameSrc(index: number) {
-  return publicAsset(`frames/frame_${String(index + 1).padStart(4, "0")}.webp`);
+  return publicAsset(`frames/frame_${String(index + 1).padStart(4, "0")}.png`);
 }
 
 function probe(fileNumber: number) {
@@ -55,6 +55,15 @@ export class FrameCache {
     this.evict(center);
   }
 
+  advance(center: number, onReady: (index: number) => void) {
+    this.last = center;
+    this.direction = 1;
+    this.ensure(center, onReady);
+    for (let step = 1; step <= 20; step += 1) this.ensure(this.wrap(center + step), onReady);
+    for (let step = 1; step <= 2; step += 1) this.ensure(this.wrap(center - step), onReady);
+    this.evict(center);
+  }
+
   get(index: number) {
     const img = this.images.get(index);
     if (img && img.complete && img.naturalWidth > 0) return img;
@@ -67,6 +76,10 @@ export class FrameCache {
       img.src = "";
     }
     this.images.clear();
+  }
+
+  private wrap(index: number) {
+    return ((index % this.count) + this.count) % this.count;
   }
 
   private ensure(index: number, onReady: (index: number) => void) {
@@ -83,7 +96,8 @@ export class FrameCache {
       let drop = -1;
       let distance = -1;
       for (const key of this.images.keys()) {
-        const gap = Math.abs(key - center);
+        const raw = Math.abs(key - center);
+        const gap = Math.min(raw, this.count - raw);
         if (gap > distance) {
           distance = gap;
           drop = key;

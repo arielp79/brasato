@@ -5,11 +5,13 @@
   --font-serif: "Fraunces Variable", Palatino, Georgia, serif;
   --color-ink: #0b0b0c;
   --color-accent: #c81616;
+  --color-logo: #c90b00;
   --color-cream: #f5efe6;
 }
 
 html {
   scroll-behavior: smooth;
+  background: #0b0b0c;
 }
 
 body {
@@ -44,19 +46,89 @@ body {
   animation: rise 0.55s ease;
 }
 
-/* Escritorio: la foto se corre a la derecha para que la ficha, a la
-   izquierda y a la altura del centro de la pizza, no la tape. */
-@media (min-width: 768px) {
-  #film .film-stage {
-    --card-space: calc(2rem + min(26rem, 36vw));
-    --pizza-fit: min(1.16, (100vw - var(--card-space) - 1.5rem) / 68.9vw);
-    --pizza-shift: calc(var(--card-space) + 1.5rem - 50vw + 36vw * var(--pizza-fit));
+@keyframes hero-logo-in {
+  from {
+    opacity: 0;
   }
+  to {
+    opacity: 1;
+  }
+}
 
-  #film img.scroll-pizza {
-    translate: var(--pizza-shift) 0;
-    scale: var(--pizza-fit);
+.hero-logo {
+  opacity: 0;
+  animation: hero-logo-in 2.4s ease 0.4s forwards;
+}
+
+.hero-story [data-story-line] {
+  opacity: 0;
+  color: #ffffff;
+  text-shadow:
+    0 0 10px #000,
+    0 2px 18px #000;
+  will-change: opacity, transform;
+}
+
+.hero-cta {
+  transition: opacity 0.25s ease;
+}
+
+.hero-scroll-hint {
+  opacity: 1;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+.hero-scroll-arrow {
+  width: 10px;
+  height: 10px;
+  border-right: 1.5px solid #ffffff;
+  border-bottom: 1.5px solid #ffffff;
+  transform: rotate(45deg);
+  animation: hero-scroll-bob 1.4s ease-in-out infinite;
+}
+
+@keyframes hero-scroll-bob {
+  0%,
+  100% {
+    transform: rotate(45deg) translateY(0);
+    opacity: 0.55;
   }
+  50% {
+    transform: rotate(45deg) translateY(5px);
+    opacity: 1;
+  }
+}
+
+@keyframes cart-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.cart-pop {
+  animation: cart-pop 0.35s ease;
+}
+
+body:has([data-dialog]) .cart-fab {
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-orbit-pizza] {
+  will-change: transform, filter;
+}
+
+[data-orbit-copy] {
+  opacity: 0;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -65,6 +137,21 @@ body {
   }
 
   .rise {
+    animation: none;
+  }
+
+  .hero-logo {
+    opacity: 1;
+    animation: none;
+  }
+
+  .hero-story [data-story-line] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .hero-scroll-arrow,
+  .cart-pop {
     animation: none;
   }
 }

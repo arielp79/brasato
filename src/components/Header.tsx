@@ -13,11 +13,12 @@ export function Header({ onOpenCart, onOpenHalf }: HeaderProps) {
   return (
     <header className="fixed inset-x-0 top-0 z-40 border-b border-cream/10 bg-ink/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-[min(1180px,calc(100%-1rem))] items-center justify-between gap-3">
-        <a className="flex items-center gap-3 font-serif text-2xl text-cream no-underline" href="#film">
-          <img src={publicAsset("logo.png")} alt={BRASATO_INFO.brandName} width="44" height="44" className="h-11 w-11 rounded-full object-cover" />
-          <span className="hidden sm:inline" aria-hidden="true">
-            {BRASATO_INFO.brandName}
-          </span>
+        <a className="flex shrink-0 items-center no-underline" href="#film">
+          <img
+            src={publicAsset("logo-brasato-blanco.svg")}
+            alt={BRASATO_INFO.brandName}
+            className="h-8 w-auto sm:h-10"
+          />
         </a>
         <nav className="flex items-center gap-1 sm:gap-2" aria-label="Secciones">
           <a className="hidden px-2 py-2 text-sm no-underline sm:inline" href="#historia">

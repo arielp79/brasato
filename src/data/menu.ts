@@ -23,9 +23,26 @@ export const BRASATO_INFO = {
   highlights: [
     "Fabricamos nuestra propia Masa Madre (levadura 100% natural).",
     "Maduración en frío de 48 hs; horneadas a leña y terminadas a 450°.",
-    "La jornada laboral comienza 8 hs antes del despacho.",
     "Emprendimiento de Cipolletti con proveedores de la zona y de toda Argentina.",
-    "Equipo de 8 integrantes con labores específicas.",
+  ],
+  origin: "Emprendimiento de Cipolletti con proveedores de la zona y de toda Argentina.",
+  preparation: [
+    {
+      title: "Masa madre",
+      text: "Fabricamos nuestra propia Masa Madre, con levadura 100% natural.",
+    },
+    {
+      title: "Frío",
+      text: "La masa madura en frío durante 48 horas.",
+    },
+    {
+      title: "Base",
+      text: "Pomarola y mozzarella.",
+    },
+    {
+      title: "Horno",
+      text: "Horneadas a leña y terminadas a 450°.",
+    },
   ],
   sourdoughBenefits: [
     "Alto nivel de antioxidantes",
