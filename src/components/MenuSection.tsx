@@ -38,14 +38,14 @@ function fondoRect(width = window.innerWidth, height = window.innerHeight) {
   const mobile = width < 768;
   const short = height < 860;
   const scale = mobile
-    ? (width * 0.98) / (FONDO_W * RING.rx * 2)
+    ? (width * 0.7) / (FONDO_W * RING.rx * 2)
     : Math.min(width / FONDO_W, height / FONDO_H) * (short ? 0.9 : 0.96);
   const drawW = FONDO_W * scale;
   const drawH = FONDO_H * scale;
   const left = (width - drawW) / 2;
   const ringCy = drawH * RING.cy;
   const top = mobile
-    ? height * 0.62 - ringCy
+    ? height * 0.30 - ringCy
     : short
       ? height * 0.46 - ringCy
       : (height - drawH) / 2 - height * 0.08;
@@ -81,19 +81,36 @@ function layoutCopy(copy: HTMLElement | null) {
     [...copy.querySelectorAll<HTMLElement>("[data-orbit-copy]")].find((node) => node.getAttribute("aria-hidden") === "false") ??
     copy.querySelector<HTMLElement>("[data-orbit-copy]");
   if (visible) copy.style.height = `${visible.offsetHeight}px`;
-  copy.style.left = `${metrics.cx}px`;
-  copy.style.top = `${metrics.cy - (metrics.width < 768 ? 18 : 24)}px`;
+  copy.style.left = `${metrics.width < 768 ? metrics.width / 2 : metrics.cx}px`;
+  if (metrics.width < 768) {
+    const pizza = mobilePizzaBox(metrics);
+    copy.style.top = `${pizza.bottom + 14}px`;
+    return;
+  }
+  copy.style.top = `${metrics.cy - 24}px`;
+}
+
+function mobilePizzaBox(metrics = stageMetrics()) {
+  const width = Math.min(metrics.width * 0.72, 292);
+  const height = width * (1530 / 2720);
+  const cy = metrics.height * 0.30;
+  return { width, height, cy, bottom: cy + height / 2 };
 }
 
 function slotPoint(delta: number, metrics = stageMetrics()) {
   const shortDesktop = metrics.width >= 768 && metrics.height < 860;
   const topAngle = ((shortDesktop ? 116 : 128) * Math.PI) / 180;
   const theta = delta * topAngle;
-  const mobile = metrics.width < 768;
-  const frontDrop = mobile ? Math.max(0, 1 - Math.abs(delta)) * metrics.ry * 0.42 : 0;
+  if (metrics.width < 768) {
+    const pizza = mobilePizzaBox(metrics);
+    return {
+      x: metrics.width / 2 + delta * metrics.width * 0.42,
+      y: pizza.cy,
+    };
+  }
   return {
     x: metrics.cx + metrics.rx * Math.sin(theta),
-    y: metrics.cy + metrics.ry * Math.cos(theta) + frontDrop,
+    y: metrics.cy + metrics.ry * Math.cos(theta),
   };
 }
 
@@ -105,13 +122,14 @@ function poseFor(delta: number) {
   const scale = SIDE_SCALE + near * (1 - SIDE_SCALE);
   const blur = distance < 0.04 ? 0 : Math.min(distance, 1.4) * 1.1;
   const opacity = distance > 1.45 ? 0 : distance > 1.05 ? Math.max(0, (1.45 - distance) / 0.4) * 0.94 : 0.94 + near * 0.06;
+  const mobile = metrics.width < 768;
 
   return {
     x: point.x - metrics.width / 2,
     y: point.y - metrics.height / 2,
-    scale: distance < 0.02 ? 1 : scale,
+    scale: distance < 0.02 ? 1 : mobile ? 0.72 : scale,
     blur,
-    opacity: distance < 0.02 ? 1 : opacity,
+    opacity: mobile ? (distance < 0.18 ? 1 - distance * 2.4 : 0) : distance < 0.02 ? 1 : opacity,
     z: Math.round(10 + near * 20),
   };
 }
@@ -258,7 +276,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
           className="pointer-events-none absolute max-w-none [mask-image:linear-gradient(to_right,transparent,black_7%,black_93%,transparent),linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)] [mask-composite:intersect]"
         />
 
-        <div className="relative z-10 px-5 pt-8 sm:pt-10">
+        <div className="relative z-10 px-5 pt-3 md:pt-10">
           <Header onOpenList={() => setListOpen(true)} />
         </div>
 
@@ -269,14 +287,14 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
               data-orbit-pizza
               src={publicAsset(item.image ?? "")}
               alt={item.name}
-              className="pointer-events-none absolute top-1/2 left-1/2 w-[min(48vw,188px)] max-w-none will-change-[transform,filter] [mask-image:radial-gradient(ellipse_64%_56%_at_50%_50%,#000_74%,transparent_86%)] sm:w-[min(50vw,960px)]"
+              className="pointer-events-none absolute top-1/2 left-1/2 w-[min(72vw,292px)] max-w-none will-change-[transform,filter] [mask-image:radial-gradient(ellipse_64%_56%_at_50%_50%,#000_74%,transparent_86%)] md:w-[min(50vw,960px)]"
             />
           ))}
         </div>
 
         <button
           type="button"
-          className="absolute top-[84%] left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 sm:top-1/2 sm:left-6"
+          className="absolute top-[30%] left-2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 md:top-1/2 md:left-6"
           onClick={() => goTo(active - 1)}
           disabled={active <= 0}
           aria-label="Pizza anterior"
@@ -285,7 +303,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
         </button>
         <button
           type="button"
-          className="absolute top-[84%] right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 sm:top-1/2 sm:right-6"
+          className="absolute top-[30%] right-2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-cream/30 bg-black/20 text-2xl text-cream disabled:opacity-30 md:top-1/2 md:right-6"
           onClick={() => goTo(active + 1)}
           disabled={active >= PIZZAS.length - 1}
           aria-label="Pizza siguiente"
@@ -295,7 +313,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
 
         <div
           ref={copyRef}
-          className="pointer-events-none absolute z-10 w-[min(236px,62vw)] -translate-x-1/2 -translate-y-1/2 sm:w-[min(420px,72vw)]"
+          className="pointer-events-none absolute z-10 w-[min(340px,88vw)] -translate-x-1/2 translate-y-0 md:w-[min(420px,72vw)] md:-translate-y-1/2"
         >
           <div className="relative h-full w-full">
             {PIZZAS.map((pizza, index) => (
@@ -307,7 +325,7 @@ export function MenuSection({ onOpenHalf }: MenuSectionProps) {
         </div>
 
         <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-20 sm:pb-16">
-          <div className="absolute inset-x-0 bottom-5 flex justify-center gap-2 pr-28 sm:bottom-6 sm:pr-0" role="tablist" aria-label="Pizzas de la carta">
+          <div className="absolute inset-x-0 bottom-[max(1.1rem,env(safe-area-inset-bottom))] flex justify-center gap-2 pr-16 md:bottom-6 md:pr-0" role="tablist" aria-label="Pizzas de la carta">
             {PIZZAS.map((pizza, index) => (
               <button
                 key={pizza.id}
@@ -332,7 +350,7 @@ function Header({ onOpenList }: { onOpenList: () => void }) {
     <div className="mx-auto flex w-[min(1120px,100%)] items-end justify-between gap-4">
       <div>
         <p className="text-[0.72rem] tracking-[0.22em] text-cream/80 uppercase">Carta completa</p>
-        <h2 className="mt-2 font-serif text-[clamp(2.4rem,6vw,4.4rem)] leading-[0.9] font-medium">La carta</h2>
+        <h2 className="mt-1 font-serif text-[clamp(2rem,8vw,2.6rem)] leading-[0.9] font-medium md:mt-2 md:text-[clamp(2.4rem,6vw,4.4rem)]">La carta</h2>
       </div>
       <button
         type="button"
@@ -370,17 +388,17 @@ function PizzaDetails({
       <p className={`${compact ? "mt-1" : "mt-1"} text-[0.68rem] tracking-[0.28em] text-cream/80 uppercase`}>
         {formatCarouselNumber(index)}
       </p>
-      <h3 className={`mt-1 font-serif leading-tight font-medium ${compact ? "text-[clamp(0.98rem,3.8vw,1.85rem)]" : "text-[clamp(1.35rem,2.6vw,2.1rem)]"}`}>{pizza.name}</h3>
-      <p className={`mt-1 leading-snug text-cream/85 ${compact ? "text-xs sm:text-base" : "text-sm sm:text-base"}`}>{pizza.ingredients}</p>
-      <div className={compact ? "mt-2 flex flex-col items-center gap-2 max-sm:mt-1 max-sm:gap-1.5 [@media(max-height:860px)]:mt-1 [@media(max-height:860px)]:flex-row [@media(max-height:860px)]:justify-center [@media(max-height:860px)]:gap-3" : ""}>
-        <strong className={`font-serif font-medium ${compact ? "text-xl sm:text-2xl [@media(max-height:860px)]:text-xl" : "mt-2 block text-2xl sm:text-3xl"}`}>{formatARS(pizza.price)}</strong>
-        <div className={`flex gap-3 ${compact ? "justify-center max-sm:gap-1.5" : "mt-3 flex-wrap"}`}>
-          <button type="button" className={`shrink-0 whitespace-nowrap rounded-full bg-cream text-ink ${compact ? "px-3 py-1.5 text-xs sm:px-5 sm:py-2.5 sm:text-sm" : "px-5 py-2.5 text-sm"}`} onClick={() => addPizza(pizza)}>
+      <h3 className={`mt-1 font-serif leading-tight font-medium ${compact ? "text-[clamp(1.2rem,5vw,1.55rem)] md:text-[clamp(0.98rem,3.8vw,1.85rem)]" : "text-[clamp(1.35rem,2.6vw,2.1rem)]"}`}>{pizza.name}</h3>
+      <p className={`mt-1 leading-snug text-cream/85 ${compact ? "text-sm md:text-base" : "text-sm sm:text-base"}`}>{pizza.ingredients}</p>
+      <div className={compact ? "mt-3 flex flex-col items-center gap-2 md:mt-2 md:gap-2 md:[@media(max-height:860px)]:mt-1 md:[@media(max-height:860px)]:flex-row md:[@media(max-height:860px)]:justify-center md:[@media(max-height:860px)]:gap-3" : ""}>
+        <strong className={`font-serif font-medium ${compact ? "text-2xl md:text-2xl md:[@media(max-height:860px)]:text-xl" : "mt-2 block text-2xl sm:text-3xl"}`}>{formatARS(pizza.price)}</strong>
+        <div className={`flex gap-3 ${compact ? "justify-center" : "mt-3 flex-wrap"}`}>
+          <button type="button" className={`shrink-0 whitespace-nowrap rounded-full bg-cream text-ink ${compact ? "px-4 py-2 text-sm md:px-5 md:py-2.5" : "px-5 py-2.5 text-sm"}`} onClick={() => addPizza(pizza)}>
             Sumar
           </button>
           <button
             type="button"
-            className={`shrink-0 whitespace-nowrap rounded-full border border-cream/40 text-cream ${compact ? "px-3 py-1.5 text-xs sm:px-5 sm:py-2.5 sm:text-sm" : "px-5 py-2.5 text-sm"}`}
+            className={`shrink-0 whitespace-nowrap rounded-full border border-cream/40 text-cream ${compact ? "px-4 py-2 text-sm md:px-5 md:py-2.5" : "px-5 py-2.5 text-sm"}`}
             onClick={() => onOpenHalf(pizza.id)}
           >
             Mitad y mitad

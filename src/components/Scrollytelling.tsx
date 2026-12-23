@@ -27,6 +27,7 @@ export function Scrollytelling() {
   const storyRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const ctaRef = useRef<HTMLAnchorElement>(null);
+  const chromeRef = useRef<HTMLImageElement>(null);
   const [frameCount, setFrameCount] = useState(0);
   const [runway, setRunway] = useState(0);
 
@@ -84,7 +85,7 @@ export function Scrollytelling() {
       const shift = reduce ? 0 : progress * window.innerHeight * PARALLAX_SHIFT;
       canvas.style.transform = `translate3d(0, ${shift}px, 0)`;
       revealStory(storyRef.current, reduce ? 1 : progress);
-      syncHeroChrome(hintRef.current, ctaRef.current, reduce ? 1 : progress);
+      syncHeroChrome(hintRef.current, ctaRef.current, chromeRef.current, storyRef.current, reduce ? 1 : progress);
 
       cache.touch(current, paint);
       paint();
@@ -121,6 +122,7 @@ export function Scrollytelling() {
       </div>
       <div className="pointer-events-none fixed top-5 left-5 z-[1] w-[min(462px,calc(100vw-10.75rem))] sm:top-7 sm:left-8 sm:w-[min(554px,calc(100vw-12rem))]">
         <img
+          ref={chromeRef}
           src={publicAsset("logo-brasato-blanco.svg")}
           alt="Brasato & Co"
           className="hero-logo h-auto w-full max-w-none"
@@ -161,25 +163,44 @@ export function Scrollytelling() {
   );
 }
 
-function syncHeroChrome(hint: HTMLDivElement | null, cta: HTMLAnchorElement | null, progress: number) {
+function syncHeroChrome(
+  hint: HTMLDivElement | null,
+  cta: HTMLAnchorElement | null,
+  chrome: HTMLImageElement | null,
+  story: HTMLDivElement | null,
+  progress: number,
+) {
   const scrolled = window.scrollY > 16 || progress > 0.02;
   if (hint) {
     hint.style.opacity = scrolled ? "0" : "1";
     hint.style.transform = `translate3d(-50%, ${scrolled ? 8 : 0}px, 0)`;
   }
+  const carta = document.getElementById("carta");
+  const cartaTop = carta ? carta.getBoundingClientRect().top : window.innerHeight;
   if (cta) {
-    const carta = document.getElementById("carta");
-    const cartaVisible = carta ? carta.getBoundingClientRect().top < window.innerHeight * 0.72 : false;
+    const cartaVisible = cartaTop < window.innerHeight * 0.72;
     cta.style.opacity = cartaVisible ? "0" : "1";
     cta.style.pointerEvents = cartaVisible ? "none" : "auto";
+  }
+  const mobile = window.innerWidth < MOBILE_MAX;
+  const hide = mobile && cartaTop < window.innerHeight * 0.9;
+  if (chrome) {
+    if (hide) chrome.style.setProperty("opacity", "0", "important");
+    else chrome.style.removeProperty("opacity");
+    chrome.style.transition = mobile ? "opacity 0.2s ease" : "";
+    chrome.style.visibility = hide ? "hidden" : "visible";
+  }
+  if (story && mobile) {
+    story.style.opacity = hide ? "0" : "1";
+    story.style.transition = "opacity 0.2s ease";
+    story.style.visibility = hide ? "hidden" : "visible";
   }
 }
 
 function revealStory(story: HTMLDivElement | null, progress: number) {
   if (!story) return;
 
-  story.style.backgroundColor =
-    window.innerWidth < MOBILE_MAX && progress > 0.04 ? "rgba(0, 0, 0, 0.55)" : "transparent";
+  story.style.backgroundColor = "transparent";
 
   const lines = story.querySelectorAll<HTMLElement>("[data-story-line]");
   const total = lines.length;
@@ -211,14 +232,14 @@ function drawCover(canvas: HTMLCanvasElement, image: HTMLImageElement) {
     canvas.height = pixelHeight;
   }
 
-  const scale = Math.max(pixelWidth / image.naturalWidth, pixelHeight / image.naturalHeight) * FRAME_SCALE;
+  const mobile = window.innerWidth < MOBILE_MAX;
+  const scale = Math.max(pixelWidth / image.naturalWidth, pixelHeight / image.naturalHeight) * (mobile ? 0.58 : FRAME_SCALE);
   const destWidth = image.naturalWidth * scale;
   const destHeight = image.naturalHeight * scale;
-  const destX =
-    window.innerWidth < MOBILE_MAX
-      ? (pixelWidth - destWidth) / 2
-      : pixelWidth - destWidth + pixelWidth * FRAME_RIGHT_OVERFLOW;
-  const destY = (pixelHeight - destHeight) / 2;
+  const destX = mobile
+    ? (pixelWidth - destWidth) / 2
+    : pixelWidth - destWidth + pixelWidth * FRAME_RIGHT_OVERFLOW;
+  const destY = mobile ? pixelHeight * 0.1 : (pixelHeight - destHeight) / 2;
 
   context.fillStyle = "#000000";
   context.fillRect(0, 0, pixelWidth, pixelHeight);

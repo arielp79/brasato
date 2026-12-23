@@ -49,7 +49,7 @@ function Shell() {
           <Scrollytelling />
           <MenuSection onOpenHalf={openHalf} />
         </main>
-        <footer className="relative z-[3] border-t border-cream/10 bg-ink px-5 pt-12 pb-28 text-cream">
+        <footer className="relative z-[3] border-t border-cream/10 bg-ink px-5 pt-12 pb-28 text-cream max-md:pb-[calc(6.75rem+env(safe-area-inset-bottom))]">
           <div className="mx-auto flex w-[min(1120px,100%)] flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <img src={publicAsset("logo.png")} alt="" width="72" height="72" className="h-[72px] w-[72px] rounded-full object-cover" />

@@ -60,6 +60,22 @@ body {
   animation: hero-logo-in 2.4s ease 0.4s forwards;
 }
 
+@media (max-width: 767px) {
+  .hero-story {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-radius: 0;
+    padding: 4.75rem 1.25rem calc(5.25rem + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.94) 0%, rgba(0, 0, 0, 0.82) 58%, rgba(0, 0, 0, 0) 100%);
+  }
+}
+
 .hero-story [data-story-line] {
   opacity: 0;
   color: #ffffff;
